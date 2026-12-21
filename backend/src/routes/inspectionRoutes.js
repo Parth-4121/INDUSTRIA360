@@ -3,6 +3,7 @@ const express = require("express");
 const {
   createInspectionController,
   getInspectionController,
+  getInspectionsController,
   startInspectionController,
   completeInspectionController,
    createInspectionReportController,
@@ -13,6 +14,14 @@ const { authenticateToken } = require("../middleware/authMiddleware");
 const { authorizeRoles } = require("../middleware/roleMiddleware");
 
 const router = express.Router();
+
+// Get all inspections assigned to the logged-in officer
+router.get(
+  "/",
+  authenticateToken,
+  authorizeRoles("OFFICER"),
+  getInspectionsController
+);
 
 // Schedule an inspection
 router.post(

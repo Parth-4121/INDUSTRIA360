@@ -2,6 +2,7 @@ const {
   createApplication,
   getMyApplications,
   submitApplication,
+  getMyDocumentCorrectionRequests,
 } = require("../services/applicationService");
 
 const createApplicationController = async (req, res) => {
@@ -115,8 +116,43 @@ const submitApplicationController = async (
   }
 };
 
+
+const getMyDocumentCorrectionRequestsController = async (
+  req,
+  res
+) => {
+  try {
+    const applicationId = req.params.applicationId;
+    const userId = req.user.userId;
+
+    const correctionRequests =
+      await getMyDocumentCorrectionRequests(
+        applicationId,
+        userId
+      );
+
+    return res.status(200).json({
+      success: true,
+      count: correctionRequests.length,
+      correctionRequests,
+    });
+  } catch (error) {
+    console.error(
+      "GET DOCUMENT CORRECTION REQUESTS ERROR:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to retrieve document correction requests",
+    });
+  }
+};
+
+
 module.exports = {
   createApplicationController,
   getMyApplicationsController,
   submitApplicationController,
+  getMyDocumentCorrectionRequestsController,
 };

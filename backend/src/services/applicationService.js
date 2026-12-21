@@ -275,8 +275,77 @@ await createNotification({
   };
 };
 
+
+const getMyDocumentCorrectionRequests = async (
+  applicationId,
+  userId
+) => {
+  const result = await pool.query(
+    `
+    SELECT
+      adr.id AS review_id,
+      adr.application_id,
+      adr.project_document_id,
+      adr.status AS review_status,
+      adr.remarks,
+      adr.reviewed_at,
+
+      a.application_number,
+
+      pd.document_name,
+      pd.document_type,
+      pd.file_name,
+      pd.file_url,
+      pd.version
+
+    FROM application_document_reviews adr
+
+    JOIN applications a
+      ON a.id = adr.application_id
+
+    JOIN project_approvals pa
+      ON pa.id = a.project_approval_id
+
+    JOIN projects p
+      ON p.id = pa.project_id
+
+    JOIN project_documents pd
+      ON pd.id = adr.project_document_id
+
+    WHERE adr.application_id = $1
+      AND a.submitted_by = $2
+      AND p.owner_user_id = $2
+      AND adr.status = 'CORRECTION_REQUIRED'
+
+      AND NOT EXISTS (
+        SELECT 1
+        FROM application_document_reviews newer_review
+
+        JOIN project_documents newer_document
+          ON newer_document.id =
+             newer_review.project_document_id
+
+        WHERE newer_review.application_id =
+              adr.application_id
+          AND newer_document.document_type =
+              pd.document_type
+          AND newer_document.document_name =
+              pd.document_name
+          AND newer_document.version > pd.version
+      )
+
+    ORDER BY adr.reviewed_at DESC
+    `,
+    [applicationId, userId]
+  );
+
+  return result.rows;
+};
+
+
 module.exports = {
   createApplication,
   getMyApplications,
   submitApplication,
+  getMyDocumentCorrectionRequests,
 };

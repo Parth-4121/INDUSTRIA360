@@ -4,6 +4,7 @@ const {
   createApplicationController,
   getMyApplicationsController,
   submitApplicationController,
+  getMyDocumentCorrectionRequestsController,
 } = require("../controllers/applicationController");
 
 const {
@@ -28,6 +29,13 @@ router.get(
   authenticateToken,
   authorizeRoles("ENTREPRENEUR"),
   getMyApplicationsController
+);
+
+router.get(
+  "/:applicationId/document-corrections",
+  authenticateToken,
+  authorizeRoles("ENTREPRENEUR"),
+  getMyDocumentCorrectionRequestsController
 );
 
 router.post(

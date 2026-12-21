@@ -1,6 +1,7 @@
 const {
   createInspection,
   getInspectionByApplication,
+   getInspectionsByOfficer,
   startInspection,
   completeInspection,
   createInspectionReport,
@@ -18,7 +19,14 @@ const createInspectionController = async (req, res) => {
       });
     }
 
-    const { scheduledDate, location, remarks } = req.body;
+    const {
+  scheduledDate,
+  location,
+  remarks,
+  conductedBy,
+  assignedWorkerName,
+  assignedWorkerContact,
+} = req.body;
 
     if (!scheduledDate) {
       return res.status(400).json({
@@ -28,12 +36,15 @@ const createInspectionController = async (req, res) => {
     }
 
     const result = await createInspection({
-      applicationId,
-      officerId: req.user.userId,
-      scheduledDate,
-      location,
-      remarks,
-    });
+  applicationId,
+  officerId: req.user.userId,
+  scheduledDate,
+  location,
+  remarks,
+  conductedBy,
+  assignedWorkerName,
+  assignedWorkerContact,
+});
 
     if (result.error) {
       return res.status(400).json({
@@ -53,6 +64,24 @@ const createInspectionController = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to schedule inspection",
+    });
+  }
+};
+
+const getInspectionsController = async (req, res) => {
+  try {
+    const result = await getInspectionsByOfficer(req.user.userId);
+
+    return res.status(200).json({
+      success: true,
+      inspections: result.inspections,
+    });
+  } catch (error) {
+    console.error("Get officer inspections error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch inspections",
     });
   }
 };
@@ -269,6 +298,7 @@ const getInspectionReportController = async (req, res) => {
 module.exports = {
   createInspectionController,
   getInspectionController,
+  getInspectionsController,
   startInspectionController,
   completeInspectionController,
   createInspectionReportController,

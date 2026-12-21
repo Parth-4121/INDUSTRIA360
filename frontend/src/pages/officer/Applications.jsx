@@ -10,6 +10,12 @@ const Applications = () => {
   const [error, setError] = useState("");
   const [selectedApplication, setSelectedApplication] =
   useState(null);
+    const [applicationDocuments, setApplicationDocuments] = useState([]);
+  const [loadingApplicationDocuments, setLoadingApplicationDocuments] = useState(false);
+
+  const [applicationInspections, setApplicationInspections] = useState([]);
+const [loadingApplicationInspections, setLoadingApplicationInspections] = useState(false);
+
 
   const fetchApplications = async () => {
     try {
@@ -38,6 +44,151 @@ const Applications = () => {
       setLoading(false);
     }
   };
+
+    const fetchApplicationDocuments = async (applicationId) => {
+    try {
+      setLoadingApplicationDocuments(true);
+      setApplicationDocuments([]);
+      setError("");
+
+      const response = await axios.get(
+        `${import.meta.env.VITE_API_URL}/officer/applications/${applicationId}/documents`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      setApplicationDocuments(response.data.documents || []);
+    } catch (error) {
+      console.error("FETCH APPLICATION DOCUMENTS ERROR:", error);
+
+      setError(
+        error.response?.data?.message ||
+          "Failed to fetch application documents."
+      );
+    } finally {
+      setLoadingApplicationDocuments(false);
+    }
+  };
+
+  const fetchApplicationInspections = async (applicationId) => {
+  try {
+    setLoadingApplicationInspections(true);
+    setApplicationInspections([]);
+
+    const response = await axios.get(
+      `${import.meta.env.VITE_API_URL}/inspections/${applicationId}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    const inspections = response.data.inspections || [];
+
+    const inspectionsWithReports = await Promise.all(
+      inspections.map(async (inspection) => {
+        try {
+          const reportResponse = await axios.get(
+            `${import.meta.env.VITE_API_URL}/inspections/${inspection.id}/report`,
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            }
+          );
+
+          return {
+            ...inspection,
+            report: reportResponse.data.report || null,
+          };
+        } catch (error) {
+          console.error(
+            `Failed to fetch report for inspection ${inspection.id}:`,
+            error
+          );
+
+          return {
+            ...inspection,
+            report: null,
+          };
+        }
+      })
+    );
+
+    setApplicationInspections(inspectionsWithReports);
+  } catch (error) {
+    console.error("FETCH APPLICATION INSPECTIONS ERROR:", error);
+
+    setError(
+      error.response?.data?.message ||
+        "Failed to fetch application inspections."
+    );
+  } finally {
+    setLoadingApplicationInspections(false);
+  }
+};
+
+
+  const handleDocumentReview = async (
+    applicationId,
+    projectDocumentId,
+    decision
+  ) => {
+    let remarks = "";
+
+    if (decision === "CORRECTION_REQUIRED") {
+      remarks = window.prompt(
+        "Enter the reason for requesting document correction:"
+      );
+
+      if (remarks === null) {
+        return;
+      }
+
+      if (!remarks.trim()) {
+        alert("Please enter a correction reason.");
+        return;
+      }
+    }
+
+    try {
+      setError("");
+
+      await axios.put(
+        `${import.meta.env.VITE_API_URL}/officer/applications/${applicationId}/documents/review`,
+        {
+          projectDocumentId,
+          decision,
+          remarks,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      await fetchApplicationDocuments(applicationId);
+
+      alert(
+        decision === "ACCEPTED"
+          ? "Document accepted successfully."
+          : "Correction request sent successfully."
+      );
+    } catch (error) {
+      console.error("DOCUMENT REVIEW ERROR:", error);
+
+      setError(
+        error.response?.data?.message ||
+          "Failed to review document."
+      );
+    }
+  };
+
   
   const handleAssign = async (applicationId) => {
   try {
@@ -63,6 +214,8 @@ const Applications = () => {
     );
   }
 };
+
+
 
 const handleApprove = async (applicationId) => {
   try {
@@ -166,16 +319,19 @@ const handleReject = async (applicationId) => {
             {selectedApplication && (
         <div className="project-list-card">
           <div className="project-section-header">
-            <h2>Application Details</h2>
+  <h2>Application Details</h2>
 
-            <button
-              type="button"
-              className="project-secondary-button"
-              onClick={() => setSelectedApplication(null)}
-            >
-              Close
-            </button>
-          </div>
+  <button
+    type="button"
+    className="project-secondary-button"
+    onClick={() => {
+      setSelectedApplication(null);
+      setApplicationDocuments([]);
+    }}
+  >
+    Close
+  </button>
+</div>
 
           <div className="project-form-grid">
             <div className="project-field">
@@ -266,6 +422,141 @@ const handleReject = async (applicationId) => {
               </span>
             </div>
           </div>
+
+  <div className="project-list-card">
+    <div className="project-section-header">
+      <h2>Application Documents</h2>
+    </div>
+
+    {loadingApplicationDocuments ? (
+      <p>Loading application documents...</p>
+    ) : applicationDocuments.length === 0 ? (
+      <p>No documents found for this application.</p>
+    ) : (
+      applicationDocuments.map((document) => (
+        <div
+          key={document.project_document_id || document.document_name}
+          className="project-form-card"
+        >
+          <h3>{document.document_name}</h3>
+
+          {document.file_name ? (
+            <>
+              <p>Uploaded File: {document.file_name}</p>
+              <p>Version: v{document.version}</p>
+
+              <p>
+                Document Status:{" "}
+                {document.review_status || "NOT REVIEWED"}
+              </p>
+
+              {document.review_remarks && (
+                <p>
+                  Officer Remarks: {document.review_remarks}
+                </p>
+              )}
+
+              {document.file_url && (
+  <p>
+    <a
+      href={`${import.meta.env.VITE_API_URL.replace(/\/api\/?$/, "")}${document.file_url}`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Open / Preview Document
+    </a>
+  </p>
+)}
+
+              {document.project_document_id &&
+  selectedApplication.status === "UNDER_REVIEW" && (
+    <div className="project-actions">
+      <button
+        type="button"
+        className="project-primary-button"
+        onClick={() =>
+          handleDocumentReview(
+            selectedApplication.id,
+            document.project_document_id,
+            "ACCEPTED"
+          )
+        }
+      >
+        Accept Document
+      </button>
+
+      <button
+        type="button"
+        className="project-secondary-button"
+        onClick={() =>
+          handleDocumentReview(
+            selectedApplication.id,
+            document.project_document_id,
+            "CORRECTION_REQUIRED"
+          )
+        }
+      >
+        Request Correction
+      </button>
+    </div>
+  )}
+            </>
+          ) : (
+            <p>Document not uploaded yet.</p>
+          )}
+        </div>
+      ))
+    )}
+  </div>
+
+
+  <div className="project-list-card">
+    <div className="project-section-header">
+      <h2>Inspection Details</h2>
+    </div>
+
+    {loadingApplicationInspections ? (
+      <p>Loading inspection details...</p>
+    ) : applicationInspections.length === 0 ? (
+      <p>No inspection scheduled for this application.</p>
+    ) : (
+      applicationInspections.map((inspection) => (
+        <div key={inspection.id} className="project-form-card">
+          <h3>Inspection #{inspection.id}</h3>
+
+          <p><strong>Status:</strong> {inspection.status}</p>
+          <p><strong>Scheduled Date:</strong> {inspection.scheduled_date ? new Date(inspection.scheduled_date).toLocaleString() : "-"}</p>
+          <p><strong>Location:</strong> {inspection.location || "-"}</p>
+          <p><strong>Conducted By:</strong> {inspection.conducted_by || "-"}</p>
+
+          {inspection.conducted_by === "FIELD_WORKER" && (
+            <>
+              <p><strong>Worker Name:</strong> {inspection.assigned_worker_name || "-"}</p>
+              <p><strong>Worker Contact:</strong> {inspection.assigned_worker_contact || "-"}</p>
+            </>
+          )}
+
+          <p><strong>Inspection Remarks:</strong> {inspection.remarks || "-"}</p>
+
+          <h3>Inspection Report</h3>
+
+          {inspection.report ? (
+            <>
+              <p><strong>Result:</strong> {inspection.report.result}</p>
+              <p><strong>Findings:</strong> {inspection.report.findings || "-"}</p>
+              <p><strong>Issues Observed:</strong> {inspection.report.issues || "-"}</p>
+              <p><strong>Officer Recommendation:</strong> {inspection.report.recommendation || "-"}</p>
+              <p><strong>Report Submitted:</strong> {inspection.report.created_at ? new Date(inspection.report.created_at).toLocaleString() : "-"}</p>
+            </>
+          ) : (
+            <p>No inspection report submitted yet.</p>
+          )}
+        </div>
+      ))
+    )}
+  </div>
+
+
         </div>
       )}
 
@@ -390,12 +681,16 @@ const handleReject = async (applicationId) => {
 
 <td>
   <button
-  type="button"
-  className="project-secondary-button"
-  onClick={() => setSelectedApplication(application)}
->
-  View Details
-</button>
+    type="button"
+    className="project-secondary-button"
+    onClick={() => {
+  setSelectedApplication(application);
+  fetchApplicationDocuments(application.id);
+  fetchApplicationInspections(application.id);
+}}
+  >
+    View Details
+  </button>
 </td>
 
                     </tr>

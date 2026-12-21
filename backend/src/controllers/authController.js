@@ -244,9 +244,7 @@ const demoLogin = async (req, res) => {
 
     const roleId = roleResult.rows[0].id;
 
-    // Demo users use the selected role.
-    // Officer gets the demo Industrial Compliance department.
-    const departmentId = role === "OFFICER" ? 8 : null;
+    
 
     // Check whether demo email already exists
     const existingUser = await pool.query(
@@ -256,6 +254,7 @@ const demoLogin = async (req, res) => {
         u.full_name,
         u.email,
         u.phone,
+        u.department_id,
         u.is_active,
         r.name AS role,
         r.id AS role_id,
@@ -268,6 +267,19 @@ const demoLogin = async (req, res) => {
       `,
       [normalizedEmail]
     );
+
+    
+  // Your existing SELECT query
+
+
+// Preserve the existing officer's department.
+// New demo officers default to Department 8.
+const departmentId =
+  role === "OFFICER"
+    ? existingUser.rows.length > 0
+      ? existingUser.rows[0].department_id || 8
+      : 8
+    : null;
 
     let user;
 

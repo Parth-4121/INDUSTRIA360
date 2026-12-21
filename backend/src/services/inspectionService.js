@@ -8,7 +8,28 @@ const createInspection = async ({
   scheduledDate,
   location,
   remarks,
+  conductedBy,
+  assignedWorkerName,
+  assignedWorkerContact,
 }) => {
+
+    const inspectionConductedBy = conductedBy || "OFFICER";
+
+  if (!["OFFICER", "FIELD_WORKER"].includes(inspectionConductedBy)) {
+    return {
+      error: "Invalid inspection conductor type",
+    };
+  }
+
+  if (
+    inspectionConductedBy === "FIELD_WORKER" &&
+    (!assignedWorkerName?.trim() || !assignedWorkerContact?.trim())
+  ) {
+    return {
+      error: "Field worker name and contact are required",
+    };
+  }
+
   // Verify the officer
   const officerResult = await pool.query(
     `
@@ -89,45 +110,61 @@ const createInspection = async ({
   }
 
   const result = await pool.query(
-    `
-    INSERT INTO inspections
-    (
-      application_id,
-      assigned_officer_id,
-      scheduled_date,
-      status,
-      location,
-      remarks
-    )
-    VALUES
-    (
-      $1,
-      $2,
-      $3,
-      'SCHEDULED',
-      $4,
-      $5
-    )
-    RETURNING
-      id,
-      application_id,
-      assigned_officer_id,
-      scheduled_date,
-      inspection_date,
-      status,
-      location,
-      remarks,
-      created_at,
-      updated_at
-    `,
-    [
-      applicationId,
-      officerId,
-      scheduledDate,
-      location || null,
-      remarks || null,
-    ]
-  );
+  `
+  INSERT INTO inspections
+  (
+    application_id,
+    assigned_officer_id,
+    scheduled_date,
+    status,
+    location,
+    remarks,
+    conducted_by,
+    assigned_worker_name,
+    assigned_worker_contact
+  )
+  VALUES
+  (
+    $1,
+    $2,
+    $3,
+    'SCHEDULED',
+    $4,
+    $5,
+    $6,
+    $7,
+    $8
+  )
+  RETURNING
+    id,
+    application_id,
+    assigned_officer_id,
+    scheduled_date,
+    inspection_date,
+    status,
+    location,
+    remarks,
+    conducted_by,
+    assigned_worker_name,
+    assigned_worker_contact,
+    created_at,
+    updated_at
+  `,
+  [
+    applicationId,
+    officerId,
+    scheduledDate,
+    location || null,
+    remarks || null,
+    inspectionConductedBy,
+    conductedBy === "FIELD_WORKER"
+      ? assignedWorkerName || null
+      : null,
+    conductedBy === "FIELD_WORKER"
+      ? assignedWorkerContact || null
+      : null,
+  ]
+);
 
     await createAuditLog({
     userId: officerId,
@@ -193,14 +230,57 @@ const getInspectionByApplication = async (applicationId, officerId) => {
       i.inspection_date,
       i.status,
       i.location,
-      i.remarks,
-      i.created_at,
-      i.updated_at
+i.remarks,
+i.conducted_by,
+i.assigned_worker_name,
+i.assigned_worker_contact,
+i.created_at,
+i.updated_at
     FROM inspections i
     WHERE i.application_id = $1
     ORDER BY i.created_at DESC
     `,
     [applicationId]
+  );
+
+  return {
+    inspections: result.rows,
+  };
+};
+
+const getInspectionsByOfficer = async (officerId) => {
+  const result = await pool.query(
+    `
+    SELECT
+  i.id,
+  i.application_id,
+  i.assigned_officer_id,
+  i.scheduled_date AS scheduled_at,
+  i.inspection_date,
+  i.status,
+  i.location,
+  i.remarks,
+  i.conducted_by,
+  i.assigned_worker_name,
+  i.assigned_worker_contact,
+  i.created_at,
+  i.updated_at,
+      a.application_number,
+      p.project_name,
+      at.name AS inspection_type
+    FROM inspections i
+    JOIN applications a
+      ON a.id = i.application_id
+    JOIN project_approvals pa
+      ON pa.id = a.project_approval_id
+    JOIN projects p
+      ON p.id = pa.project_id
+    JOIN approval_types at
+      ON at.id = pa.approval_type_id
+    WHERE i.assigned_officer_id = $1
+    ORDER BY i.created_at DESC
+    `,
+    [officerId]
   );
 
   return {
@@ -247,16 +327,19 @@ const startInspection = async (inspectionId, officerId) => {
       updated_at = CURRENT_TIMESTAMP
     WHERE id = $1
     RETURNING
-      id,
-      application_id,
-      assigned_officer_id,
-      scheduled_date,
-      inspection_date,
-      status,
-      location,
-      remarks,
-      created_at,
-      updated_at
+  id,
+  application_id,
+  assigned_officer_id,
+  scheduled_date,
+  inspection_date,
+  status,
+  location,
+  remarks,
+  conducted_by,
+  assigned_worker_name,
+  assigned_worker_contact,
+  created_at,
+  updated_at
     `,
     [inspectionId]
   );
@@ -309,16 +392,19 @@ const completeInspection = async (
       updated_at = CURRENT_TIMESTAMP
     WHERE id = $1
     RETURNING
-      id,
-      application_id,
-      assigned_officer_id,
-      scheduled_date,
-      inspection_date,
-      status,
-      location,
-      remarks,
-      created_at,
-      updated_at
+  id,
+  application_id,
+  assigned_officer_id,
+  scheduled_date,
+  inspection_date,
+  status,
+  location,
+  remarks,
+  conducted_by,
+  assigned_worker_name,
+  assigned_worker_contact,
+  created_at,
+  updated_at
     `,
     [inspectionId, remarks || null]
   );
@@ -546,6 +632,7 @@ const getInspectionReport = async (
 module.exports = {
   createInspection,
   getInspectionByApplication,
+  getInspectionsByOfficer,
   startInspection,
   completeInspection,
   createInspectionReport,

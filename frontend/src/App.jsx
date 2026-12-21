@@ -132,7 +132,7 @@ function DemoLogin() {
 
       <section className="demo-login-right">
         <div className="demo-login-card">
-          <h2>SIH Demo Login</h2>
+          <h2>Demo Login</h2>
 
           <p className="demo-login-card-subtitle">
             Explore UdyogSetu AI using one of the

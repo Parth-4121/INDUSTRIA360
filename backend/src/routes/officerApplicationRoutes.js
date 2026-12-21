@@ -1,3 +1,4 @@
+
 const express = require("express");
 
 const {
@@ -13,6 +14,11 @@ const {
 } = require("../controllers/officerReviewController");
 
 const {
+  getApplicationDocumentsController,
+  reviewApplicationDocumentController,
+} = require("../controllers/applicationDocumentReviewController");
+
+const {
   authenticateToken,
 } = require("../middleware/authMiddleware");
 
@@ -22,6 +28,7 @@ const {
 
 const router = express.Router();
 
+// Get officer applications
 router.get(
   "/",
   authenticateToken,
@@ -29,6 +36,7 @@ router.get(
   getOfficerApplicationsController
 );
 
+// Assign application to officer
 router.post(
   "/:applicationId/assign",
   authenticateToken,
@@ -36,6 +44,23 @@ router.post(
   assignApplicationToOfficerController
 );
 
+// Get documents for a specific application
+router.get(
+  "/:applicationId/documents",
+  authenticateToken,
+  authorizeRoles("OFFICER"),
+  getApplicationDocumentsController
+);
+
+// Review an individual application document
+router.put(
+  "/:applicationId/documents/review",
+  authenticateToken,
+  authorizeRoles("OFFICER"),
+  reviewApplicationDocumentController
+);
+
+// Final application approval or rejection
 router.put(
   "/:applicationId/review",
   authenticateToken,
